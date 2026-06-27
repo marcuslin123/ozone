@@ -17,176 +17,97 @@
 
 package org.apache.hadoop.ozone.om.request.s3.tagging;
 
-import static org.apache.hadoop.ozone.om.exceptions.OMException.ResultCodes.KEY_NOT_FOUND;
-import static org.apache.hadoop.ozone.om.lock.OzoneManagerLock.LeveledResource.BUCKET_LOCK;
-
-import java.io.IOException;
 import java.util.Collections;
 import java.util.Map;
-import java.util.Objects;
-import org.apache.hadoop.hdds.utils.db.cache.CacheKey;
-import org.apache.hadoop.hdds.utils.db.cache.CacheValue;
+import org.apache.hadoop.ozone.audit.AuditAction;
 import org.apache.hadoop.ozone.audit.OMAction;
-import org.apache.hadoop.ozone.om.OMMetadataManager;
 import org.apache.hadoop.ozone.om.OMMetrics;
-import org.apache.hadoop.ozone.om.OzoneManager;
-import org.apache.hadoop.ozone.om.exceptions.OMException;
-import org.apache.hadoop.ozone.om.execution.flowcontrol.ExecutionContext;
 import org.apache.hadoop.ozone.om.helpers.BucketLayout;
 import org.apache.hadoop.ozone.om.helpers.OmKeyInfo;
-import org.apache.hadoop.ozone.om.request.OMClientRequestUtils;
-import org.apache.hadoop.ozone.om.request.key.OMKeyRequest;
-import org.apache.hadoop.ozone.om.request.util.OmResponseUtil;
 import org.apache.hadoop.ozone.om.response.OMClientResponse;
 import org.apache.hadoop.ozone.om.response.s3.tagging.S3DeleteObjectTaggingResponse;
-import org.apache.hadoop.ozone.protocol.proto.OzoneManagerProtocolProtos.DeleteObjectTaggingRequest;
+import org.apache.hadoop.ozone.om.response.s3.tagging.S3DeleteObjectTaggingResponseWithFSO;
 import org.apache.hadoop.ozone.protocol.proto.OzoneManagerProtocolProtos.DeleteObjectTaggingResponse;
 import org.apache.hadoop.ozone.protocol.proto.OzoneManagerProtocolProtos.KeyArgs;
 import org.apache.hadoop.ozone.protocol.proto.OzoneManagerProtocolProtos.OMRequest;
 import org.apache.hadoop.ozone.protocol.proto.OzoneManagerProtocolProtos.OMResponse;
-import org.apache.hadoop.ozone.security.acl.IAccessAuthorizer.ACLType;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Handles delete object tagging request.
  */
-public class S3DeleteObjectTaggingRequest extends OMKeyRequest {
-
-  private static final Logger LOG =
-      LoggerFactory.getLogger(S3DeleteObjectTaggingRequest.class);
+public class S3DeleteObjectTaggingRequest extends S3ObjectTaggingRequest {
 
   public S3DeleteObjectTaggingRequest(OMRequest omRequest, BucketLayout bucketLayout) {
     super(omRequest, bucketLayout);
   }
 
   @Override
-  public OMRequest preExecute(OzoneManager ozoneManager) throws IOException {
-    DeleteObjectTaggingRequest deleteObjectTaggingRequest =
-        super.preExecute(ozoneManager).getDeleteObjectTaggingRequest();
-    Objects.requireNonNull(deleteObjectTaggingRequest, "deleteObjectTaggingRequest == null");
-
-    KeyArgs keyArgs = deleteObjectTaggingRequest.getKeyArgs();
-
-    String keyPath = keyArgs.getKeyName();
-    keyPath = validateAndNormalizeKey(ozoneManager.getEnableFileSystemPaths(),
-        keyPath, getBucketLayout());
-
-    KeyArgs.Builder newKeyArgs =
-        keyArgs.toBuilder()
-            .setKeyName(keyPath);
-
-    KeyArgs resolvedArgs = resolveBucketAndCheckKeyAcls(newKeyArgs.build(),
-        ozoneManager, ACLType.WRITE);
-    return getOmRequest().toBuilder()
-        .setUserInfo(getUserInfo())
-        .setDeleteObjectTaggingRequest(
-            deleteObjectTaggingRequest.toBuilder().setKeyArgs(resolvedArgs))
-        .build();
+  protected KeyArgs getTaggingKeyArgs(OMRequest request) {
+    return request.getDeleteObjectTaggingRequest().getKeyArgs();
   }
 
   @Override
-  public OMClientResponse validateAndUpdateCache(OzoneManager ozoneManager, ExecutionContext context) {
-    final long trxnLogIndex = context.getIndex();
+  protected OMRequest.Builder setResolvedKeyArgs(
+      OMRequest.Builder builder, KeyArgs resolvedArgs) {
+    return builder.setDeleteObjectTaggingRequest(
+        getOmRequest().getDeleteObjectTaggingRequest().toBuilder()
+            .setKeyArgs(resolvedArgs));
+  }
 
-    DeleteObjectTaggingRequest deleteObjectTaggingRequest = getOmRequest().getDeleteObjectTaggingRequest();
+  @Override
+  protected Map<String, String> getUpdatedTags(KeyArgs keyArgs) {
+    return Collections.emptyMap();
+  }
 
-    KeyArgs keyArgs = deleteObjectTaggingRequest.getKeyArgs();
-    String volumeName = keyArgs.getVolumeName();
-    String bucketName = keyArgs.getBucketName();
-    String keyName = keyArgs.getKeyName();
+  @Override
+  protected OMResponse.Builder setTaggingResponse(OMResponse.Builder builder) {
+    return builder.setDeleteObjectTaggingResponse(
+        DeleteObjectTaggingResponse.newBuilder());
+  }
 
-    OMMetrics omMetrics = ozoneManager.getMetrics();
-    omMetrics.incNumDeleteObjectTagging();
+  @Override
+  protected OMClientResponse createSuccessResponse(
+      OMResponse response, OmKeyInfo omKeyInfo) {
+    return new S3DeleteObjectTaggingResponse(response, omKeyInfo);
+  }
 
-    Map<String, String> auditMap = buildKeyArgsAuditMap(keyArgs);
+  @Override
+  protected OMClientResponse createErrorResponse(
+      OMResponse response, BucketLayout bucketLayout) {
+    return new S3DeleteObjectTaggingResponse(response, bucketLayout);
+  }
 
-    OMResponse.Builder omResponse = OmResponseUtil.getOMResponseBuilder(
-        getOmRequest());
+  @Override
+  protected OMClientResponse createFSOSuccessResponse(
+      OMResponse response, OmKeyInfo omKeyInfo,
+      long volumeId, long bucketId) {
+    return new S3DeleteObjectTaggingResponseWithFSO(
+        response, omKeyInfo, volumeId, bucketId);
+  }
 
-    OMMetadataManager omMetadataManager = ozoneManager.getMetadataManager();
-    boolean acquiredLock = false;
-    OMClientResponse omClientResponse = null;
-    IOException exception = null;
-    Result result = null;
-    try {
-      mergeOmLockDetails(
-          omMetadataManager.getLock()
-              .acquireWriteLock(BUCKET_LOCK, volumeName, bucketName)
-      );
-      acquiredLock = getOmLockDetails().isLockAcquired();
+  @Override
+  protected OMClientResponse createFSOErrorResponse(
+      OMResponse response, BucketLayout bucketLayout) {
+    return new S3DeleteObjectTaggingResponseWithFSO(response, bucketLayout);
+  }
 
-      validateBucketAndVolume(omMetadataManager, volumeName, bucketName);
+  @Override
+  protected void incrementMetrics(OMMetrics metrics) {
+    metrics.incNumDeleteObjectTagging();
+  }
 
-      String dbOzoneKey =
-          omMetadataManager.getOzoneKey(volumeName, bucketName, keyName);
+  @Override
+  protected void incrementFailMetrics(OMMetrics metrics) {
+    metrics.incNumDeleteObjectTaggingFails();
+  }
 
-      OmKeyInfo omKeyInfo =
-          omMetadataManager.getKeyTable(getBucketLayout()).get(dbOzoneKey);
-      if (omKeyInfo == null) {
-        throw new OMException("Key not found", KEY_NOT_FOUND);
-      }
+  @Override
+  protected AuditAction getAuditAction() {
+    return OMAction.DELETE_OBJECT_TAGGING;
+  }
 
-      // Clear / delete the tags
-      // Set the UpdateID to the current transactionLogIndex
-      omKeyInfo = omKeyInfo.toBuilder()
-          .setTags(Collections.emptyMap())
-          .setUpdateID(trxnLogIndex)
-          .build();
-
-      // Note: Key modification time is not changed because S3 last modified
-      // time only changes when there are changes in the object content
-
-      // Update table cache
-      omMetadataManager.getKeyTable(getBucketLayout()).addCacheEntry(
-          new CacheKey<>(dbOzoneKey),
-          CacheValue.get(trxnLogIndex, omKeyInfo)
-      );
-
-      omClientResponse = new S3DeleteObjectTaggingResponse(
-          omResponse.setDeleteObjectTaggingResponse(DeleteObjectTaggingResponse.newBuilder()).build(),
-          omKeyInfo
-      );
-
-      result = Result.SUCCESS;
-    } catch (IOException ex) {
-      result = Result.FAILURE;
-      exception = ex;
-      omClientResponse = new S3DeleteObjectTaggingResponse(
-          createErrorOMResponse(omResponse, exception),
-          getBucketLayout()
-      );
-    } finally {
-      if (acquiredLock) {
-        mergeOmLockDetails(omMetadataManager.getLock()
-            .releaseWriteLock(BUCKET_LOCK, volumeName, bucketName));
-      }
-      if (omClientResponse != null) {
-        omClientResponse.setOmLockDetails(getOmLockDetails());
-      }
-    }
-
-    markForAudit(ozoneManager.getAuditLogger(), buildAuditMessage(
-        OMAction.DELETE_OBJECT_TAGGING, auditMap, exception, getOmRequest().getUserInfo()
-    ));
-
-    switch (result) {
-    case SUCCESS:
-      LOG.debug("Delete object tagging success. Volume:{}, Bucket:{}, Key:{}.", volumeName,
-          bucketName, keyName);
-      break;
-    case FAILURE:
-      omMetrics.incNumDeleteObjectTaggingFails();
-      if (OMClientRequestUtils.shouldLogClientRequestFailure(exception)) {
-        LOG.error("Delete object tagging failed. Volume:{}, Bucket:{}, Key:{}.", volumeName,
-            bucketName, keyName, exception);
-      }
-      break;
-    default:
-      LOG.error("Unrecognized Result for S3DeleteObjectTaggingRequest: {}",
-          deleteObjectTaggingRequest);
-    }
-
-    return omClientResponse;
+  @Override
+  protected String getOperationName() {
+    return "Delete object tagging";
   }
 }

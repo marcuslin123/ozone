@@ -37,7 +37,6 @@ import org.apache.hadoop.hdds.utils.db.cache.CacheValue;
 import org.apache.hadoop.ozone.OmUtils;
 import org.apache.hadoop.ozone.audit.AuditLogger;
 import org.apache.hadoop.ozone.audit.OMAction;
-import org.apache.hadoop.ozone.om.OMMetadataManager;
 import org.apache.hadoop.ozone.om.OMMetrics;
 import org.apache.hadoop.ozone.om.OmMetadataManagerImpl;
 import org.apache.hadoop.ozone.om.OzoneManager;
@@ -49,6 +48,7 @@ import org.apache.hadoop.ozone.om.helpers.OmBucketInfo;
 import org.apache.hadoop.ozone.om.helpers.QuotaUtil;
 import org.apache.hadoop.ozone.om.helpers.SnapshotInfo;
 import org.apache.hadoop.ozone.om.request.OMClientRequest;
+import org.apache.hadoop.ozone.om.request.key.OMKeyRequest;
 import org.apache.hadoop.ozone.om.request.util.OmResponseUtil;
 import org.apache.hadoop.ozone.om.response.OMClientResponse;
 import org.apache.hadoop.ozone.om.response.snapshot.OMSnapshotCreateResponse;
@@ -173,7 +173,7 @@ public class OMSnapshotCreateRequest extends OMClientRequest {
       snapshotInfo.setLastTransactionInfo(txnBytes);
       // Snapshot referenced size should be bucket's used bytes
       OmBucketInfo omBucketInfo =
-          getBucketInfo(omMetadataManager, volumeName, bucketName);
+          OMKeyRequest.getBucketInfo(omMetadataManager, volumeName, bucketName);
       snapshotInfo.setReferencedReplicatedSize(omBucketInfo.getUsedBytes());
 
       // Snapshot referenced size in this case is an *estimate* inferred from
@@ -312,19 +312,6 @@ public class OMSnapshotCreateRequest extends OMClientRequest {
       LOG.error("Failed to remove snapshot: {} from SnapshotChainManager.",
           info, exception);
     }
-  }
-
-  /**
-   * Same as OMKeyRequest#getBucketInfo.
-   */
-  protected OmBucketInfo getBucketInfo(OMMetadataManager omMetadataManager,
-                                       String volume, String bucket) {
-    String bucketKey = omMetadataManager.getBucketKey(volume, bucket);
-
-    CacheValue<OmBucketInfo> value = omMetadataManager.getBucketTable()
-        .getCacheValue(new CacheKey<>(bucketKey));
-
-    return value != null ? value.getCacheValue() : null;
   }
 
   /**
