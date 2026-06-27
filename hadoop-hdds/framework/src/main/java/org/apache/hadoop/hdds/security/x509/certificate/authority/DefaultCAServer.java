@@ -360,8 +360,8 @@ public class DefaultCAServer implements CertificateServer {
         try {
           storage.readPrivateKey();
           return true;
-        } catch (IOException e) {
-          LOG.debug("Failed to read private key for {}", componentName, e);
+        } catch (IOException ex) {
+          LOG.debug("Failed to read private key for {}", componentName, ex);
         }
       }
       return false;
