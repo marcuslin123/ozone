@@ -26,6 +26,7 @@ import java.nio.ByteBuffer;
 import java.nio.channels.Channels;
 import java.nio.channels.ReadableByteChannel;
 import java.nio.channels.WritableByteChannel;
+import java.util.regex.Pattern;
 import javax.inject.Inject;
 import javax.servlet.http.HttpServletResponse;
 import javax.ws.rs.DefaultValue;
@@ -47,6 +48,9 @@ import org.apache.hadoop.ozone.recon.spi.impl.PrometheusServiceProviderImpl;
 @Path("/metrics")
 public class MetricsProxyEndpoint {
 
+  private static final Pattern SAFE_API_PATTERN =
+      Pattern.compile("^[a-zA-Z0-9_]+$");
+
   private MetricsServiceProvider metricsServiceProvider;
 
   @Inject
@@ -67,6 +71,11 @@ public class MetricsProxyEndpoint {
       @Context UriInfo uriInfo,
       @Context HttpServletResponse httpServletResponse
   ) throws Exception {
+    if (!SAFE_API_PATTERN.matcher(api).matches()) {
+      httpServletResponse.sendError(HttpServletResponse.SC_BAD_REQUEST,
+          "Invalid metrics API name.");
+      return;
+    }
     if (metricsServiceProvider != null) {
       HttpURLConnection connection = metricsServiceProvider.getMetricsResponse(
           api, uriInfo.getRequestUri().getQuery());
