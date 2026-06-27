@@ -146,6 +146,7 @@ public class SCMSafeModeManager implements SafeModeManager {
           runRefreshAndValidate();
         }
       } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
         LOG.info("Interrupted {}", name, e);
       }
     }, name);

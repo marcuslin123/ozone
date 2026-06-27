@@ -373,6 +373,7 @@ public final class ContainerCommandResponseBuilders {
         Thread.sleep(sleepTimeMs);
       }
     } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
       throw new RuntimeException(e);
     }
 

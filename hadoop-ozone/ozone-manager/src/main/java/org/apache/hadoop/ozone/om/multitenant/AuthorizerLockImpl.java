@@ -73,6 +73,7 @@ public class AuthorizerLockImpl implements AuthorizerLock {
     try {
       stamp = tryReadLock(OZONE_TENANT_AUTHORIZER_LOCK_WAIT_MILLIS);
     } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
       throw new OMException(e, INTERNAL_ERROR);
     }
     if (stamp == 0L) {
@@ -131,6 +132,7 @@ public class AuthorizerLockImpl implements AuthorizerLock {
     try {
       stamp = tryWriteLock(OZONE_TENANT_AUTHORIZER_LOCK_WAIT_MILLIS);
     } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
       throw new OMException(e, INTERNAL_ERROR);
     }
     if (stamp == 0L) {

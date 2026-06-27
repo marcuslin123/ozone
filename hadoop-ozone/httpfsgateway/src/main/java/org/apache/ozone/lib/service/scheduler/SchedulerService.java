@@ -77,6 +77,7 @@ public class SchedulerService extends BaseService implements Scheduler {
         LOG.debug("Scheduler shutdown");
       }
     } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
       LOG.warn(ex.getMessage(), ex);
     }
   }

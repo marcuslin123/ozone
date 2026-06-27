@@ -803,6 +803,7 @@ public final class OzoneManager extends ServiceRuntimeInfoImpl
       try {
         Thread.sleep(initialDelay);
       } catch (InterruptedException ie) {
+        Thread.currentThread().interrupt();
         LOG.info("EDEKCacheLoader interrupted before warming up.");
         return;
       }
@@ -829,6 +830,7 @@ public final class OzoneManager extends ServiceRuntimeInfoImpl
           try {
             Thread.sleep(retryInterval);
           } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
             LOG.info("EDEKCacheLoader interrupted during retry.");
             break;
           }

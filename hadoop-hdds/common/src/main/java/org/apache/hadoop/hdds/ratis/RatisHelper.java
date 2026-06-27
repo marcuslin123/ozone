@@ -649,7 +649,10 @@ public final class RatisHelper {
       final TimeDuration sleepTime = TimeDuration.valueOf(pollInterval.toMillis(), MILLISECONDS);
       JavaUtils.attemptUntilTrue(condition, attempts, sleepTime, null, null);
       return true;
-    } catch (InterruptedException | IllegalStateException exception) {
+    } catch (InterruptedException exception) {
+      Thread.currentThread().interrupt();
+      return false;
+    } catch (IllegalStateException exception) {
       return false;
     }
   }
