@@ -98,6 +98,7 @@ public class DeleteVolumeHandler extends VolumeHandler {
         deleteVolumeRecursive();
       }
     } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
       out().printf("Exception while deleting volume recursively%n");
       return;
     }

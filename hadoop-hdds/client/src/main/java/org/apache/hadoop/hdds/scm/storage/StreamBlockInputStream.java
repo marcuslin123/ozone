@@ -399,7 +399,10 @@ public class StreamBlockInputStream extends BlockExtendedInputStream {
       if (future.isCompletedExceptionally()) {
         try {
           future.get();
-        } catch (InterruptedException | ExecutionException e) {
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new IOException("Streaming read failed", e);
+        } catch (ExecutionException e) {
           throw new IOException("Streaming read failed", e);
         }
       }
@@ -556,6 +559,7 @@ public class StreamBlockInputStream extends BlockExtendedInputStream {
           future.get();
           LOG.debug("{} Failed to setCompleted: Already completed", this);
         } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
           LOG.warn("{}: Interrupted setCompleted", this, e);
         } catch (ExecutionException e) {
           LOG.warn("{}: Failed to setCompleted: already completed exceptionally", this, e);

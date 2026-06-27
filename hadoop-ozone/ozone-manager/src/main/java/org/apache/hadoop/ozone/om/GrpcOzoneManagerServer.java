@@ -194,6 +194,7 @@ public class GrpcOzoneManagerServer {
       workerEventLoopGroup.shutdownGracefully().sync();
       LOG.info("Server {} is shutdown", getClass().getSimpleName());
     } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
       LOG.warn("{} couldn't be stopped gracefully", getClass().getSimpleName());
     } finally {
       omS3gGrpcMetrics.unRegister();

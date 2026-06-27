@@ -531,6 +531,7 @@ public final class OzoneManagerDoubleBuffer {
         // Wait for daemon thread to exit
         daemon.join();
       } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
         LOG.debug("Interrupted while waiting for daemon to exit.", e);
       }
     } else {

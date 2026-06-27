@@ -114,6 +114,7 @@ public abstract class AbstractBackgroundContainerScanner implements Runnable {
       try {
         scanContainer(c);
       } catch (InterruptedException ex) {
+        Thread.currentThread().interrupt();
         stopping.set(true);
       } catch (IOException ex) {
         LOG.warn("Unexpected exception while scanning container "

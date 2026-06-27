@@ -97,7 +97,8 @@ public abstract class ReconfigurableBase extends Configured implements Reconfigu
 
     try {
       tempThread.join();
-    } catch (InterruptedException ignored) {
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
     }
 
   }

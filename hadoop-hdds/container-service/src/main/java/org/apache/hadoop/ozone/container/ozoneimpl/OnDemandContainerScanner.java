@@ -125,8 +125,7 @@ public final class OnDemandContainerScanner {
       LOG.warn("Unexpected exception while scanning container "
           + container.getContainerData().getContainerID(), e);
     } catch (InterruptedException ex) {
-      // This should only happen as part of shutdown, which will stop the
-      // ExecutorService.
+      Thread.currentThread().interrupt();
       LOG.info("On demand container scan interrupted.");
     }
   }
