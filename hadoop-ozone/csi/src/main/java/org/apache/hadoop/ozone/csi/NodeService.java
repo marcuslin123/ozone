@@ -32,8 +32,12 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import org.apache.commons.io.IOUtils;
 import org.apache.hadoop.ozone.csi.CsiServer.CsiConfig;
 import org.slf4j.Logger;
@@ -54,11 +58,16 @@ public class NodeService extends NodeImplBase {
     this.mountCommand = configuration.getMountCommand();
   }
 
+  private static final Pattern SAFE_PATH_PATTERN =
+      Pattern.compile("^[a-zA-Z0-9/_\\:. -]+$");
+
   @Override
   public void nodePublishVolume(NodePublishVolumeRequest request,
       StreamObserver<NodePublishVolumeResponse> responseObserver) {
 
     try {
+      validatePath(request.getTargetPath());
+      validatePath(request.getVolumeId());
       Files.createDirectories(Paths.get(request.getTargetPath()));
       String command =
           String.format(mountCommand,
@@ -82,9 +91,25 @@ public class NodeService extends NodeImplBase {
 
   }
 
+  private static void validatePath(String path) throws IOException {
+    if (path == null || path.isEmpty()) {
+      throw new IOException("Path must not be empty");
+    }
+    if (!SAFE_PATH_PATTERN.matcher(path).matches()) {
+      throw new IOException(
+          "Path contains disallowed characters: " + path);
+    }
+    try {
+      Paths.get(path);
+    } catch (InvalidPathException e) {
+      throw new IOException("Invalid path: " + path, e);
+    }
+  }
+
   private void executeCommand(String command)
       throws IOException, InterruptedException {
-    Process exec = Runtime.getRuntime().exec(command);
+    List<String> args = Arrays.asList(command.split(" "));
+    Process exec = new ProcessBuilder(args).start();
     exec.waitFor(10, TimeUnit.SECONDS);
 
     LOG.info("Command is executed with  stdout: {}, stderr: {}",
@@ -100,12 +125,18 @@ public class NodeService extends NodeImplBase {
   @Override
   public void nodeUnpublishVolume(NodeUnpublishVolumeRequest request,
       StreamObserver<NodeUnpublishVolumeResponse> responseObserver) {
-    String umountCommand =
-        String.format("fusermount -u %s", request.getTargetPath());
-    LOG.info("Executing {}", umountCommand);
+    try {
+      validatePath(request.getTargetPath());
+    } catch (IOException e) {
+      responseObserver.onError(e);
+      return;
+    }
+    List<String> umountArgs = Arrays.asList(
+        "fusermount", "-u", request.getTargetPath());
+    LOG.info("Executing {}", umountArgs);
 
     try {
-      executeCommand(umountCommand);
+      executeCommand(String.join(" ", umountArgs));
 
       responseObserver.onNext(NodeUnpublishVolumeResponse.newBuilder()
           .build());
